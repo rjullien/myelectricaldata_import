@@ -397,7 +397,10 @@ class ExportMqtt:
         contract = self.db.get_contract(self.usage_point_id)
         max_value = 0
         if max_power_data:
-            if hasattr(contract, "subscribed_power"):
+            if (
+                hasattr(contract, "subscribed_power")
+                and contract.subscribed_power is not None
+            ):
                 max_value = int(contract.subscribed_power.split(" ")[0]) * 1000
             for data in max_power_data:
                 if data.event_date is not None:
@@ -411,8 +414,8 @@ class ExportMqtt:
                         mqtt_data[f"{sub_prefix}/threshold_exceeded"] = 0
                     else:
                         mqtt_data[f"{sub_prefix}/threshold_exceeded"] = 1
-                    threshold_usage = int(100 * value_w / max_value)
-                    mqtt_data[f"{sub_prefix}/percentage_usage"] = threshold_usage
+                    if max_value:
+                        mqtt_data[f"{sub_prefix}/percentage_usage"] = int(100 * value_w / max_value)
             self.mqtt.publish_multiple(mqtt_data)
             logging.info(" => OK")
         else:
