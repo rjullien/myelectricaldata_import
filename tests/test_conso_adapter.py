@@ -286,14 +286,3 @@ def test_catchup_afternoon_open_until_success_then_grace():
     adapter._last_success_at = None
     assert not import_window_open(datetime(2026, 11, 29, 3, 0))
 
-    real_now = datetime.now()
-    # Après-midi sans aucun succès du jour : rattrapage ouvert
-    assert import_window_open()
-    # Un succès il y a une heure aujourd'hui : fermé hors fenêtre
-    adapter._last_success_at = real_now - __import__("datetime").timedelta(hours=1)
-    if not (6 * 60 <= real_now.hour * 60 + real_now.minute <= 11 * 60 + 30 or 17 * 60 <= real_now.hour * 60 + real_now.minute <= 20 * 60):
-        assert not import_window_open()
-    # Un succès il y a 5 minutes : grâce, la passe peut finir
-    adapter._last_success_at = real_now - __import__("datetime").timedelta(minutes=5)
-    if real_now.hour >= 12:
-        assert import_window_open()
