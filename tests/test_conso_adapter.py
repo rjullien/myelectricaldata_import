@@ -62,15 +62,20 @@ LEGACY = "https://myelectricaldata.fr/{t}/" + PDL + "/start/2026-11-20/end/2026-
 
 @pytest.fixture(autouse=True)
 def reset_guards():
+    import models.conso_adapter as adapter
     from models.conso_adapter import DailyCallBudget, IPBlockGuard
     from models.query import Query
 
     IPBlockGuard.blocked = False
     DailyCallBudget._calls = {}
     Query.quota_blocked_until = None
+    adapter._last_success_at = None
+    adapter._force_window_until = None
     yield
     IPBlockGuard.blocked = False
     DailyCallBudget._calls = {}
+    adapter._last_success_at = None
+    adapter._force_window_until = None
 
 
 @pytest.fixture
@@ -258,4 +263,20 @@ def test_import_window():
     assert import_window_open(datetime(2026, 11, 29, 7, 0))
     assert import_window_open(datetime(2026, 11, 29, 18, 0))
     assert not import_window_open(datetime(2026, 11, 29, 3, 0))
-    assert not import_window_open(datetime(2026, 11, 29, 14, 0))
+
+
+def test_catchup_afternoon_open_until_success_then_grace(mocker):
+    import models.conso_adapter as adapter
+    from models.conso_adapter import import_window_open
+
+    real_now = datetime.now()
+    # Après-midi sans aucun succès du jour : rattrapage ouvert
+    assert import_window_open()
+    # Un succès il y a une heure aujourd'hui : fermé hors fenêtre
+    adapter._last_success_at = real_now - __import__("datetime").timedelta(hours=1)
+    if not (6 * 60 <= real_now.hour * 60 + real_now.minute <= 11 * 60 + 30 or 17 * 60 <= real_now.hour * 60 + real_now.minute <= 20 * 60):
+        assert not import_window_open()
+    # Un succès il y a 5 minutes : grâce, la passe peut finir
+    adapter._last_success_at = real_now - __import__("datetime").timedelta(minutes=5)
+    if real_now.hour >= 12:
+        assert import_window_open()

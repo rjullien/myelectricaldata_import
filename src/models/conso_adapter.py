@@ -274,7 +274,7 @@ DAILY_CALL_BUDGET_PER_PDL = 6
 
 
 _force_window_until = None
-_last_success_date = None
+_last_success_at = None
 
 
 def force_window_open(minutes=15):
@@ -288,9 +288,9 @@ def force_window_open(minutes=15):
 
 
 def register_metering_success():
-    """Mémorise qu'un import a effectivement rapporté des données aujourd'hui."""
-    global _last_success_date
-    _last_success_date = datetime.now().date()
+    """Mémorise qu'un import a effectivement rapporté des données."""
+    global _last_success_at
+    _last_success_at = datetime.now()
 
 
 def import_window_open(now=None):
@@ -307,8 +307,14 @@ def import_window_open(now=None):
     for h1, m1, h2, m2 in IMPORT_WINDOWS:
         if h1 * 60 + m1 <= minutes <= h2 * 60 + m2:
             return True
-    if now.hour >= 12 and (_last_success_date is None or _last_success_date < now.date()):
-        return True
+    if now.hour >= 12:
+        if _last_success_at is None or _last_success_at.date() < now.date():
+            return True
+        # Grâce de 30 min après un succès : une passe importe plusieurs types
+        # pour plusieurs PDL à la file — fermer dès le premier succès
+        # bloquerait tous les suivants en pleine passe.
+        if (now - _last_success_at) < timedelta(minutes=30):
+            return True
     return False
 
 
