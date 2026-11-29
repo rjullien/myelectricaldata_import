@@ -93,11 +93,14 @@ class Job:
 
                     #######################################################################################################
                     # CONSUMPTION / PRODUCTION
-                    if target == "consumption" or target is None:
-                        self.get_consumption()
-
+                    # Detail avant daily : la donnée récente (courbe de charge)
+                    # est prioritaire sur le backfill d'historique si le quota
+                    # Enedis est limité.
                     if target == "consumption_detail" or target is None:
                         self.get_consumption_detail()
+
+                    if target == "consumption" or target is None:
+                        self.get_consumption()
 
                     if target == "production" or target is None:
                         self.get_production()

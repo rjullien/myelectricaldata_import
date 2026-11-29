@@ -223,7 +223,12 @@ class Daily:
             The end date is exclusive, meaning it is not included in the range.
         """
         end = datetime.combine((datetime.now() + timedelta(days=2)), datetime.max.time())
-        begin = datetime.combine(end - relativedelta(days=self.max_daily), datetime.min.time())
+        # Fenêtre max 365 jours par requête : l'API Enedis rejette les plages
+        # plus longues. Sans ce découpage, la moindre donnée manquante sur 3 ans
+        # déclenchait un appel géant voué à l'échec à chaque cycle, ce qui
+        # épuisait le quota avant même l'import des données récentes.
+        window = min(self.max_daily, 365)
+        begin = datetime.combine(end - relativedelta(days=window), datetime.min.time())
         finish = True
         result = []
         while finish:
@@ -239,8 +244,8 @@ class Daily:
                 response = self.run(begin, end)
             else:
                 response = self.run(begin, end)
-                begin = begin - relativedelta(months=self.max_daily)
-                end = end - relativedelta(months=self.max_daily)
+                begin = begin - relativedelta(days=window)
+                end = end - relativedelta(days=window)
             if "exit" in response:
                 finish = False
                 response = {
