@@ -97,6 +97,11 @@ class HomeAssistantWs:
                 self.url,
                 timeout=5,
             )
+            # Le timeout=5 du handshake resterait actif pour toute la session :
+            # l'import de statistiques vers le recorder peut prendre bien plus
+            # de 5s par batch (années d'historique) et le WebSocketTimeoutException
+            # tuait tout l'export.
+            self.websocket.settimeout(300)
             output = json.loads(self.websocket.recv())
             if "type" in output and output["type"] == "auth_required":
                 logging.info("Authentification requise")
