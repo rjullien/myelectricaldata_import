@@ -188,26 +188,27 @@ class Detail:
         max_api_calls = 8
         api_calls = 0
         while finish:
+            final_window = False
             if self.max_days_date > begin:
                 # Max day reached
                 begin = self.max_days_date
-                finish = False
-                response = self.run(begin, end)
+                final_window = True
             elif self.activation_date and self.activation_date > begin:
                 # Activation date reached
                 begin = self.activation_date
+                final_window = True
+            if api_calls >= max_api_calls:
+                logging.info(
+                    f"Backfill limité à {max_api_calls} requêtes par cycle pour préserver le quota Enedis"
+                    " — reprise au prochain cycle."
+                )
+                break
+            if self.db.get_detail(self.usage_point_id, begin, end, self.measure_type)["missing_data"]:
+                api_calls += 1
+            response = self.run(begin, end)
+            if final_window:
                 finish = False
-                response = self.run(begin, end)
             else:
-                if api_calls >= max_api_calls:
-                    logging.info(
-                        f"Backfill limité à {max_api_calls} requêtes par cycle pour préserver le quota Enedis"
-                        " — reprise au prochain cycle."
-                    )
-                    break
-                if self.db.get_detail(self.usage_point_id, begin, end, self.measure_type)["missing_data"]:
-                    api_calls += 1
-                response = self.run(begin, end)
                 begin = begin - timedelta(days=self.max_detail)
                 end = end - timedelta(days=self.max_detail)
             if "exit" in response:
