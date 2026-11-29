@@ -16,6 +16,7 @@ from models.conso_adapter import (
     conso_headers,
     import_window_open,
     match_legacy_endpoint,
+    register_metering_success,
     synthetic_response,
     transform_error_body,
     transform_v2_response,
@@ -181,9 +182,15 @@ class Query(object):
             return synthetic_response(500, json.dumps({"detail": f"Erreur réseau Conso API : {e}"}))
 
         IPBlockGuard.register(response.status_code, response.text)
+        # Les erreurs Enedis V2 peuvent être relayées par Conso API dans le
+        # corps (quota partagé de la passerelle) : le circuit breaker historique
+        # reste pertinent.
+        self.register_quota_error(response.text, response.status_code)
         if response.status_code == 200:
             transformed = transform_v2_response(measure_type, response.text)
             if transformed is not None:
+                if json.loads(transformed)["meter_reading"]["interval_reading"]:
+                    register_metering_success()
                 return synthetic_response(200, transformed)
             logging.error(f"Réponse Conso API inattendue pour {measure_type}/{pdl}, corps non transformable")
             return synthetic_response(

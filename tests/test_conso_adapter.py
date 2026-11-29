@@ -34,16 +34,18 @@ V2_DAILY = {
     "contexte": [],
 }
 
+# Format réel observé sur l'API le 29/11/2026 : datetime naïf local,
+# d = FIN d'intervalle (premier point du jour à 00:30).
 V2_LOAD_CURVE = {
     "idPrm": "12345678901234",
-    "pas": "PT30M",
+    "pas": None,
     "grandeur": [
         {
             "grandeurMetier": "PROD",
             "unite": "W",
             "points": [
-                {"d": "2026-11-21T00:00:00+01:00", "v": "120", "p": "PT30M"},
-                {"d": "2026-11-21T00:30:00+01:00", "v": "130", "p": "PT30M"},
+                {"v": "1928", "d": "2026-11-26 00:30:00", "p": "PT30M", "n": "B", "iv": "0", "ec": "0"},
+                {"v": "1140", "d": "2026-11-26 01:00:00", "p": "PT30M", "n": "B", "iv": "0", "ec": "0"},
             ],
         }
     ],
@@ -125,14 +127,14 @@ def test_transform_daily_sorted_and_skips_null():
     ]
 
 
-def test_transform_load_curve_start_to_end_paris():
-    """V2 d = début d'intervalle ; le parseur legacy attend la fin."""
+def test_transform_load_curve_end_of_interval_passthrough():
+    """V2 d = FIN d'intervalle (données réelles) : la date passe telle quelle."""
     from models.conso_adapter import transform_v2_response
 
     out = json.loads(transform_v2_response("production_load_curve", json.dumps(V2_LOAD_CURVE)))
     readings = out["meter_reading"]["interval_reading"]
-    assert readings[0] == {"date": "2026-11-21 00:30:00", "value": "120", "interval_length": "30"}
-    assert readings[1]["date"] == "2026-11-21 01:00:00"
+    assert readings[0] == {"date": "2026-11-26 00:30:00", "value": "1928", "interval_length": "30"}
+    assert readings[1]["date"] == "2026-11-26 01:00:00"
 
 
 def test_transform_load_curve_utc_converted_to_paris():
@@ -142,8 +144,8 @@ def test_transform_load_curve_utc_converted_to_paris():
     readings = json.loads(transform_v2_response("consumption_load_curve", json.dumps(body)))["meter_reading"][
         "interval_reading"
     ]
-    # 10:00 UTC = 12:00 Paris (été) ; fin d'intervalle = 12:30
-    assert readings[0]["date"] == "2026-07-01 12:30:00"
+    # Variante ISO avec offset : convertie en heure de Paris (10:00 UTC = 12:00 en été)
+    assert readings[0]["date"] == "2026-07-01 12:00:00"
 
 
 def test_transform_power_keeps_event_time():
@@ -175,7 +177,8 @@ def test_legacy_parsers_accept_transformed_load_curve():
     r = readings[0]
     interval = re.findall(r"\d+", r["interval_length"])[0]
     start = datetime.strptime(r["date"], "%Y-%m-%d %H:%M:%S") - timedelta(minutes=int(interval))
-    assert start == datetime(2026, 11, 21, 0, 0)
+    # Le parseur legacy soustrait l'intervalle : il doit retomber sur le début réel.
+    assert start == datetime(2026, 11, 26, 0, 0)
 
 
 def test_query_routes_metering_to_conso_api(mocker, window_open):

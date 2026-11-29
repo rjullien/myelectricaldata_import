@@ -231,7 +231,7 @@ def test_rte_endpoints_bypass_quota_block(mocker):
 
 
 def test_detail_backfill_capped_per_cycle(mocker):
-    """Le backfill de détail ne tire pas plus de 8 requêtes API par cycle."""
+    """Le backfill de détail ne tire pas plus de 4 requêtes API par cycle."""
     from models.query_detail import Detail
 
     api_calls = []
@@ -247,4 +247,4 @@ def test_detail_backfill_capped_per_cycle(mocker):
 
     d.get()
 
-    assert len(api_calls) == 8
+    assert len(api_calls) == 4

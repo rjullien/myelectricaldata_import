@@ -185,7 +185,7 @@ class Detail:
         # seul épuiser le quota quotidien Enedis. On limite le nombre de fenêtres
         # nécessitant un appel API par cycle : les plus récentes passent en
         # premier, le reste reprend au cycle suivant.
-        max_api_calls = 8
+        max_api_calls = 4
         api_calls = 0
         # Horizon de backfill : au-delà, chaque fenêtre hebdomadaire coûte un
         # appel Conso API pour une donnée qui n'arrivera jamais si elle manque

@@ -7,11 +7,10 @@ Conso API (https://conso.boris.sh), passerelle open-source maintenue exposant
 l'API « Mesure synchrone V2 » d'Enedis, puis transforme les réponses V2 dans
 le format legacy « meter_reading » attendu par les parseurs existants.
 
-Deux différences de sémantique gérées ici :
-- V2 `points[].d` est le DÉBUT de l'intervalle, le parseur legacy attend la
-  FIN (il soustrait interval_length) : on ajoute la durée du pas.
-- V2 renvoie des datetimes ISO 8601 (éventuellement avec offset) ; le legacy
-  attend du « YYYY-MM-DD HH:MM:SS » naïf en heure locale française.
+Sémantique vérifiée sur données réelles (29/11/2026) : en V2, `points[].d`
+est la FIN de l'intervalle — identique au legacy V5. Les courbes sont déjà
+au format naïf local « YYYY-MM-DD HH:MM:SS » ; on normalise au cas où une
+variante ISO 8601 avec offset apparaîtrait (conversion en heure de Paris).
 
 Contrainte d'usage Conso API : 1 à 3 appels/jour/PRM maximum — l'IP du client
 est bloquée sans recours en cas d'abus. Le rythme est imposé par jobs.py ;
@@ -169,11 +168,13 @@ def transform_v2_response(measure_type, body):
             if measure_type in LOAD_CURVE_TYPES:
                 pas = point.get("p") or default_pas
                 minutes = _parse_iso_duration_minutes(pas)
-                # V2 : d = début d'intervalle ; legacy : fin d'intervalle.
-                date_end = date_start + timedelta(minutes=minutes)
+                # Vérifié sur données réelles (29/11/2026) : en V2, d est la FIN
+                # de l'intervalle (premier point du jour à 00:30, dernier à
+                # 00:00 le lendemain), au format naïf local « YYYY-MM-DD
+                # HH:MM:SS » — exactement la sémantique legacy V5. Pas de décalage.
                 interval_reading.append(
                     {
-                        "date": date_end.strftime("%Y-%m-%d %H:%M:%S"),
+                        "date": date_start.strftime("%Y-%m-%d %H:%M:%S"),
                         "value": str(value),
                         "interval_length": str(minutes),
                     }
@@ -269,16 +270,45 @@ class IPBlockGuard:
 # les retries en cas de données manquantes ou d'erreur.
 
 IMPORT_WINDOWS = ((6, 0, 11, 30), (17, 0, 20, 0))  # (h début, m début, h fin, m fin)
-DAILY_CALL_BUDGET_PER_PDL = 8
+DAILY_CALL_BUDGET_PER_PDL = 6
+
+
+_force_window_until = None
+_last_success_date = None
+
+
+def force_window_open(minutes=15):
+    """Ouvre temporairement la fenêtre (import manuel explicitement demandé).
+
+    Le budget journalier et le verrou IP restent actifs : seule la fenêtre
+    horaire est contournée, pour un usage opérateur ponctuel.
+    """
+    global _force_window_until
+    _force_window_until = datetime.now() + timedelta(minutes=minutes)
+
+
+def register_metering_success():
+    """Mémorise qu'un import a effectivement rapporté des données aujourd'hui."""
+    global _last_success_date
+    _last_success_date = datetime.now().date()
 
 
 def import_window_open(now=None):
-    """True si l'heure locale est dans une fenêtre d'import Enedis."""
+    """True si l'heure locale est dans une fenêtre d'import Enedis.
+
+    Rattrapage : si aucune donnée n'a encore été importée aujourd'hui, la
+    fenêtre reste ouverte l'après-midi — un cycle long (ex. 12 h) peut
+    sinon passer à côté des deux fenêtres et ne jamais importer.
+    """
     now = now or datetime.now()
+    if _force_window_until is not None and now < _force_window_until:
+        return True
     minutes = now.hour * 60 + now.minute
     for h1, m1, h2, m2 in IMPORT_WINDOWS:
         if h1 * 60 + m1 <= minutes <= h2 * 60 + m2:
             return True
+    if now.hour >= 12 and (_last_success_date is None or _last_success_date < now.date()):
+        return True
     return False
 
 
