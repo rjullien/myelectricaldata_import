@@ -187,7 +187,16 @@ class Detail:
         # premier, le reste reprend au cycle suivant.
         max_api_calls = 8
         api_calls = 0
+        # Horizon de backfill : au-delà, chaque fenêtre hebdomadaire coûte un
+        # appel Conso API pour une donnée qui n'arrivera jamais si elle manque
+        # encore (ex. production jamais publiée). Conso API bloque l'IP en cas
+        # d'abus : l'historique profond doit passer par un export CSV
+        # (Conso Downloader), pas par l'API.
+        backfill_horizon = datetime.combine(datetime.now() - timedelta(days=180), datetime.min.time())
         while finish:
+            if end < backfill_horizon:
+                logging.info("Horizon de backfill (180 jours) atteint — historique plus profond non importé via l'API.")
+                break
             final_window = False
             if self.max_days_date > begin:
                 # Max day reached

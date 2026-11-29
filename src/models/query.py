@@ -8,6 +8,18 @@ import requests
 
 from dependencies import str2bool
 from init import CONFIG
+from models.conso_adapter import (
+    DailyCallBudget,
+    IPBlockGuard,
+    blocked_ip_response,
+    build_conso_url,
+    conso_headers,
+    import_window_open,
+    match_legacy_endpoint,
+    synthetic_response,
+    transform_error_body,
+    transform_v2_response,
+)
 
 
 class Query(object):
@@ -102,6 +114,13 @@ class Query(object):
         if self.quota_is_blocked() and "/rte/" not in self.endpoint:
             logging.info(f"[GET] {self.endpoint} bloqué localement : quota Enedis épuisé, attente reset.")
             return self.blocked_response()
+
+        # Adaptation Mesure synchrone V2 : les endpoints de mesure legacy
+        # (metering data V5, morts fin 2026) sont traduits vers Conso API.
+        legacy = match_legacy_endpoint(self.endpoint)
+        if legacy is not None and params is None:
+            return self._get_conso_api(legacy)
+
         response = {}
         try:
             response = requests.request(
@@ -118,6 +137,60 @@ class Query(object):
         except Exception as e:
             logging.error(e)
         return response
+
+    def _get_conso_api(self, legacy):
+        """Appel Conso API (Mesure synchrone V2) pour un endpoint legacy de mesure.
+
+        Garde-fous anti-blocage IP (Conso API bloque sans recours en cas d'abus) :
+        - aucun appel hors des fenêtres d'import quotidiennes ;
+        - budget d'appels par PDL et par jour ;
+        - arrêt définitif si l'IP est bloquée.
+        """
+        measure_type, pdl, begin, end = legacy
+        if IPBlockGuard.is_blocked():
+            return blocked_ip_response()
+        if not import_window_open():
+            logging.debug(f"[GET] {self.endpoint} hors fenêtre d'import — reporté à la prochaine fenêtre.")
+            return synthetic_response(
+                429,
+                json.dumps(
+                    {
+                        "detail": "Hors fenêtre d'import quotidien : les données Enedis ne sont "
+                        "publiées qu'une fois par jour, requête reportée à la prochaine fenêtre."
+                    }
+                ),
+            )
+        if not DailyCallBudget.consume(pdl):
+            return synthetic_response(
+                429,
+                json.dumps({"detail": f"Budget d'appels Conso API épuisé pour {pdl} aujourd'hui."}),
+            )
+
+        url = build_conso_url(measure_type, pdl, begin, end)
+        headers = conso_headers(self.headers)
+        try:
+            response = requests.request(
+                "GET",
+                headers=headers,
+                url=url,
+                timeout=self.timeout,
+                verify=self.ssl_valid,
+            )
+        except Exception as e:
+            logging.error(e)
+            return synthetic_response(500, json.dumps({"detail": f"Erreur réseau Conso API : {e}"}))
+
+        IPBlockGuard.register(response.status_code, response.text)
+        if response.status_code == 200:
+            transformed = transform_v2_response(measure_type, response.text)
+            if transformed is not None:
+                return synthetic_response(200, transformed)
+            logging.error(f"Réponse Conso API inattendue pour {measure_type}/{pdl}, corps non transformable")
+            return synthetic_response(
+                500, json.dumps({"detail": "Réponse Conso API inattendue (format non reconnu)."})
+            )
+        logging.warning(f"Conso API erreur {response.status_code} pour {measure_type}/{pdl}")
+        return synthetic_response(response.status_code, transform_error_body(response.text, response.status_code))
 
     def post(self, params=None, data=None):
         logging.debug(f"[POST] Endpoint {self.endpoint}")
