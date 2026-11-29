@@ -99,6 +99,9 @@ def test_daily_get_uses_bounded_windows(mocker, measure_type):
         assert begin < end
         assert (end - begin).days <= 366
         assert begin >= d.max_days_date - timedelta(seconds=1)
+    # fenêtres inclusives : recouvrement d'exactement un jour, jamais de trou
+    for (begin, end), (next_begin, next_end) in zip(calls, calls[1:]):
+        assert next_end.date() == begin.date()
     assert calls[-1][0] == d.max_days_date
 
 
@@ -122,6 +125,8 @@ def test_power_get_uses_bounded_windows(mocker):
         assert begin < end
         assert (end - begin).days <= 366
         assert begin >= p.max_days_date - timedelta(seconds=1)
+    for (begin, end), (next_begin, next_end) in zip(calls, calls[1:]):
+        assert next_end.date() == begin.date()
 
 
 def test_blacklisted_empty_day_is_not_missing():
@@ -174,3 +179,72 @@ def test_next_access_time_parsing_is_locale_independent():
 
     expected = datetime(2026, 11, 29, 14, 0, 0, tzinfo=timezone.utc).astimezone().replace(tzinfo=None)
     assert parsed == expected
+
+
+def test_daily_get_stops_at_activation_date(mocker):
+    from models.query_daily import Daily
+
+    calls = []
+
+    def fake_run(self, begin, end):
+        calls.append((begin, end))
+        return {"error": True, "description": "HTTP 404", "status_code": 404}
+
+    mocker.patch.object(Daily, "run", fake_run)
+    d = Daily(headers="any", usage_point_id="pdl1", measure_type="consumption")
+    activation = datetime.now() - timedelta(days=400)
+    d.activation_date = activation
+    d.max_days_date = datetime.utcnow() - timedelta(days=3000)
+
+    d.get()
+
+    assert len(calls) == 2
+    assert calls[-1][0] == activation
+
+
+def test_successful_response_does_not_block(mocker):
+    """Une réponse 200 contenant la sous-chaîne 900804 ne doit pas bloquer."""
+    from models.query import Query
+
+    payload = '{"meter_reading": {"usage_point_id": "25900804655430", "interval_reading": []}}'
+    mocker.patch("models.query.requests.request", return_value=MockResponse(200, payload))
+    Query(endpoint="http://x/daily").get()
+
+    assert not Query.quota_is_blocked()
+
+
+def test_rte_endpoints_bypass_quota_block(mocker):
+    """Tempo/ecowatt (RTE) ne consomment pas le quota Enedis : pas de blocage."""
+    from models.query import Query
+
+    m_request = mocker.patch("models.query.requests.request", return_value=MockResponse(200, "{}"))
+    Query.quota_blocked_until = datetime.now() + timedelta(hours=1)
+
+    response = Query(endpoint="https://gw.myelectricaldata.fr/rte/tempo/2023-01-01/2026-01-01").get()
+
+    assert response.status_code == 200
+    assert m_request.call_count == 1
+
+    meter_response = Query(endpoint="https://gw.myelectricaldata.fr/daily_consumption/123/start/a/end/b").get()
+    assert meter_response.status_code == 429
+    assert m_request.call_count == 1
+
+
+def test_detail_backfill_capped_per_cycle(mocker):
+    """Le backfill de détail ne tire pas plus de 8 requêtes API par cycle."""
+    from models.query_detail import Detail
+
+    api_calls = []
+
+    def fake_run(self, begin, end):
+        api_calls.append((begin, end))
+        return {"error": True, "description": "HTTP 404", "status_code": 404}
+
+    mocker.patch.object(Detail, "run", fake_run)
+    mocker.patch("models.database.Database.get_detail", return_value={"missing_data": True, "date": {}, "count": 0})
+    d = Detail(headers="any", usage_point_id="pdl1", measure_type="consumption")
+    d.activation_date = None
+
+    d.get()
+
+    assert len(api_calls) == 8

@@ -181,6 +181,12 @@ class Detail:
         begin = datetime.combine(end - timedelta(days=self.max_detail), datetime.min.time())
         finish = True
         result = []
+        # Le backfill d'historique (2 ans de fenêtres hebdomadaires) peut à lui
+        # seul épuiser le quota quotidien Enedis. On limite le nombre de fenêtres
+        # nécessitant un appel API par cycle : les plus récentes passent en
+        # premier, le reste reprend au cycle suivant.
+        max_api_calls = 8
+        api_calls = 0
         while finish:
             if self.max_days_date > begin:
                 # Max day reached
@@ -193,6 +199,14 @@ class Detail:
                 finish = False
                 response = self.run(begin, end)
             else:
+                if api_calls >= max_api_calls:
+                    logging.info(
+                        f"Backfill limité à {max_api_calls} requêtes par cycle pour préserver le quota Enedis"
+                        " — reprise au prochain cycle."
+                    )
+                    break
+                if self.db.get_detail(self.usage_point_id, begin, end, self.measure_type)["missing_data"]:
+                    api_calls += 1
                 response = self.run(begin, end)
                 begin = begin - timedelta(days=self.max_detail)
                 end = end - timedelta(days=self.max_detail)

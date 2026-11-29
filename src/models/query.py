@@ -26,10 +26,14 @@ class Query(object):
         return True
 
     @classmethod
-    def register_quota_error(cls, text):
+    def register_quota_error(cls, text, status_code=None):
         if not text or not isinstance(text, str):
             return
-        if "900804" not in text and "throttled" not in text.lower():
+        # Uniquement sur une réponse en erreur : une valeur de mesure peut
+        # contenir la sous-chaîne 900804 dans une réponse 200 légitime.
+        if status_code is not None and 200 <= status_code < 400:
+            return
+        if not re.search(r'"code"\s*:\s*"?900804"?', text) and "throttled out" not in text.lower():
             return
         until = datetime.now() + timedelta(minutes=65)
         match = re.search(r'"nextAccessTime"\s*:\s*"([^"]+)"', text)
@@ -93,7 +97,9 @@ class Query(object):
         logging.debug(f" - url : {self.endpoint}")
         logging.debug(f" - headers : {self.headers}")
         logging.debug(f" - params : {params}")
-        if self.quota_is_blocked():
+        # Les endpoints RTE (tempo/ecowatt) ne consomment pas le quota Enedis :
+        # ils ne doivent pas être bloqués par le circuit breaker.
+        if self.quota_is_blocked() and "/rte/" not in self.endpoint:
             logging.info(f"[GET] {self.endpoint} bloqué localement : quota Enedis épuisé, attente reset.")
             return self.blocked_response()
         response = {}
@@ -108,7 +114,7 @@ class Query(object):
             )
             logging.debug(f"[RESPONSE] : status_code {response.status_code}")
             logging.debug(f" => {response.text}...")
-            self.register_quota_error(getattr(response, "text", None))
+            self.register_quota_error(getattr(response, "text", None), getattr(response, "status_code", None))
         except Exception as e:
             logging.error(e)
         return response
