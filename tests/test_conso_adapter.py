@@ -265,9 +265,26 @@ def test_import_window():
     assert not import_window_open(datetime(2026, 11, 29, 3, 0))
 
 
-def test_catchup_afternoon_open_until_success_then_grace(mocker):
+def test_catchup_afternoon_open_until_success_then_grace():
+    """Rattrapage après-midi déterministe (now passé explicitement)."""
     import models.conso_adapter as adapter
+    from datetime import timedelta
+
     from models.conso_adapter import import_window_open
+
+    afternoon = datetime(2026, 11, 29, 14, 0)  # hors fenêtres nominales
+    # Aucun succès du jour : rattrapage ouvert
+    adapter._last_success_at = None
+    assert import_window_open(afternoon)
+    # Succès il y a 5 min aujourd'hui : grâce — la passe peut finir
+    adapter._last_success_at = afternoon - timedelta(minutes=5)
+    assert import_window_open(afternoon)
+    # Succès il y a 1 h aujourd'hui : fermé, la passe est réputée terminée
+    adapter._last_success_at = afternoon - timedelta(hours=1)
+    assert not import_window_open(afternoon)
+    # Avant midi, pas de rattrapage même sans succès (la fenêtre du matin est passée)
+    adapter._last_success_at = None
+    assert not import_window_open(datetime(2026, 11, 29, 3, 0))
 
     real_now = datetime.now()
     # Après-midi sans aucun succès du jour : rattrapage ouvert

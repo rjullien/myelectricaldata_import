@@ -5,7 +5,7 @@ from os import environ, getenv
 
 from dependencies import export_finish, finish, get_version, log_usage_point_id, str2bool, title
 from init import CONFIG, DB
-from models.conso_adapter import force_window_open, import_window_open
+from models.conso_adapter import import_window_open
 from models.export_home_assistant import HomeAssistant
 from models.export_home_assistant_ws import HomeAssistantWs
 from models.export_influxdb import ExportInfluxDB
@@ -46,10 +46,6 @@ class Job:
             self.job_import_data()
 
     def job_import_data(self, wait=True, target=None):
-        if target is not None:
-            # Import explicitement demandé par un opérateur : la fenêtre horaire
-            # est contournée (budget journalier et verrou IP toujours actifs).
-            force_window_open()
         if self.db.lock_status():
             return {"status": False, "notif": "Importation déjà en cours..."}
         else:
