@@ -5,6 +5,7 @@ from os import environ, getenv
 
 from dependencies import export_finish, finish, get_version, log_usage_point_id, str2bool, title
 from init import CONFIG, DB
+from models.conso_adapter import import_window_open
 from models.export_home_assistant import HomeAssistant
 from models.export_home_assistant_ws import HomeAssistantWs
 from models.export_influxdb import ExportInfluxDB
@@ -93,20 +94,32 @@ class Job:
 
                     #######################################################################################################
                     # CONSUMPTION / PRODUCTION
-                    if target == "consumption" or target is None:
-                        self.get_consumption()
+                    # Detail avant daily : la donnée récente (courbe de charge)
+                    # est prioritaire sur le backfill d'historique si le quota
+                    # Enedis est limité.
+                    # Fenêtre d'import : Conso API bloque l'IP en cas d'abus et
+                    # Enedis ne publie qu'une fois par jour — hors fenêtre, le
+                    # cycle ne sert qu'aux exports (cache local uniquement).
+                    # Une cible explicite (appel manuel) force l'exécution, le
+                    # garde-fou final restant au niveau de chaque requête.
+                    metering_allowed = target is not None or import_window_open()
+                    if metering_allowed:
+                        if target == "consumption_detail" or target is None:
+                            self.get_consumption_detail()
 
-                    if target == "consumption_detail" or target is None:
-                        self.get_consumption_detail()
+                        if target == "consumption" or target is None:
+                            self.get_consumption()
 
-                    if target == "production" or target is None:
-                        self.get_production()
+                        if target == "production" or target is None:
+                            self.get_production()
 
-                    if target == "production_detail" or target is None:
-                        self.get_production_detail()
+                        if target == "production_detail" or target is None:
+                            self.get_production_detail()
 
-                    if target == "consumption_max_power" or target is None:
-                        self.get_consumption_max_power()
+                        if target == "consumption_max_power" or target is None:
+                            self.get_consumption_max_power()
+                    else:
+                        logging.info("Hors fenêtre d'import Enedis — mesures non interrogées (exports sur cache).")
 
                     #######################################################################################################
                     # STATISTIQUES

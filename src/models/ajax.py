@@ -14,6 +14,7 @@ from models.query_power import Power
 from models.query_status import Status
 from models.query_tempo import Tempo
 from models.stat import Stat
+from models.conso_adapter import force_window_open
 
 utc = pytz.UTC
 
@@ -404,6 +405,10 @@ class Ajax:
             }
 
     def import_data(self, target=None):
+        # Action explicitement déclenchée par un opérateur (bouton ou API) :
+        # la fenêtre horaire est contournée, y compris pour l'import complet.
+        # Le budget journalier et le verrou IP restent actifs.
+        force_window_open()
         result = Job(self.usage_point_id).job_import_data(wait=False, target=target)
         if not result:
             return {

@@ -129,7 +129,10 @@ class Power:
 
     def get(self):
         end = datetime.combine((datetime.now() + timedelta(days=2)), datetime.max.time())
-        begin = datetime.combine(end - timedelta(days=self.max_daily), datetime.min.time())
+        # Même découpage que la consommation journalière : 365 jours max par
+        # requête, sinon l'API rejette la plage et le quota part en fumée.
+        window = min(int(self.max_daily), 365)
+        begin = datetime.combine(end - timedelta(days=window), datetime.min.time())
         finish = True
         result = []
         while finish:
@@ -145,8 +148,8 @@ class Power:
                 response = self.run(begin, end)
             else:
                 response = self.run(begin, end)
-                begin = begin - timedelta(days=self.max_daily)
-                end = end - timedelta(days=self.max_daily)
+                begin = begin - timedelta(days=window)
+                end = end - timedelta(days=window)
             if response is not None:
                 result = [*result, *response]
             else:

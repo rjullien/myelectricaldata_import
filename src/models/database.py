@@ -959,7 +959,9 @@ class Database:
         daily = self.session.scalars(query).one_or_none()
         if daily is not None:
             fail_count = int(daily.fail_count) + 1
-            if fail_count >= MAX_IMPORT_TRY:
+            if daily.blacklist or fail_count >= MAX_IMPORT_TRY:
+                # Une date blacklistée le reste : sinon l'échec suivant la
+                # dé-blacklistait et relançait la boucle de requêtes.
                 blacklist = 1
                 fail_count = 0
             else:
@@ -1026,8 +1028,10 @@ class Database:
             else:
                 consumption = query_result.value
                 blacklist = query_result.blacklist
-                if consumption == 0:
-                    # ENEDIS RETURN NO DATA
+                if consumption == 0 and not blacklist:
+                    # ENEDIS RETURN NO DATA (et jour non blacklisté :
+                    # un jour blacklisté est volontairement exclu de l'import,
+                    # il ne doit pas déclencher de requête à chaque cycle)
                     result["date"][checkDate] = {
                         "status": False,
                         "blacklist": blacklist,
@@ -1471,7 +1475,9 @@ class Database:
         detail = self.session.scalars(query).one_or_none()
         if detail is not None:
             fail_count = int(detail.fail_count) + 1
-            if fail_count >= MAX_IMPORT_TRY:
+            if detail.blacklist or fail_count >= MAX_IMPORT_TRY:
+                # Une date blacklistée le reste : sinon l'échec suivant la
+                # dé-blacklistait et relançait la boucle de requêtes.
                 blacklist = 1
                 fail_count = 0
             else:
@@ -1586,8 +1592,10 @@ class Database:
             else:
                 consumption = query_result.value
                 blacklist = query_result.blacklist
-                if consumption == 0:
-                    # ENEDIS RETURN NO DATA
+                if consumption == 0 and not blacklist:
+                    # ENEDIS RETURN NO DATA (et jour non blacklisté :
+                    # un jour blacklisté est volontairement exclu de l'import,
+                    # il ne doit pas déclencher de requête à chaque cycle)
                     result["date"][checkDate] = {
                         "status": False,
                         "blacklist": blacklist,
@@ -1686,7 +1694,9 @@ class Database:
         daily = self.get_daily_max_power_date(usage_point_id, date)
         if daily is not None:
             fail_count = int(daily.fail_count) + 1
-            if fail_count >= MAX_IMPORT_TRY:
+            if daily.blacklist or fail_count >= MAX_IMPORT_TRY:
+                # Une date blacklistée le reste : sinon l'échec suivant la
+                # dé-blacklistait et relançait la boucle de requêtes.
                 blacklist = 1
                 fail_count = 0
             else:

@@ -181,19 +181,43 @@ class Detail:
         begin = datetime.combine(end - timedelta(days=self.max_detail), datetime.min.time())
         finish = True
         result = []
+        # Le backfill d'historique (2 ans de fenêtres hebdomadaires) peut à lui
+        # seul épuiser le quota quotidien Enedis. On limite le nombre de fenêtres
+        # nécessitant un appel API par cycle : les plus récentes passent en
+        # premier, le reste reprend au cycle suivant.
+        max_api_calls = 4
+        api_calls = 0
+        # Horizon de backfill : au-delà, chaque fenêtre hebdomadaire coûte un
+        # appel Conso API pour une donnée qui n'arrivera jamais si elle manque
+        # encore (ex. production jamais publiée). Conso API bloque l'IP en cas
+        # d'abus : l'historique profond doit passer par un export CSV
+        # (Conso Downloader), pas par l'API.
+        backfill_horizon = datetime.combine(datetime.now() - timedelta(days=180), datetime.min.time())
         while finish:
+            if end < backfill_horizon:
+                logging.info("Horizon de backfill (180 jours) atteint — historique plus profond non importé via l'API.")
+                break
+            final_window = False
             if self.max_days_date > begin:
                 # Max day reached
                 begin = self.max_days_date
-                finish = False
-                response = self.run(begin, end)
+                final_window = True
             elif self.activation_date and self.activation_date > begin:
                 # Activation date reached
                 begin = self.activation_date
+                final_window = True
+            if api_calls >= max_api_calls:
+                logging.info(
+                    f"Backfill limité à {max_api_calls} requêtes par cycle pour préserver le quota Enedis"
+                    " — reprise au prochain cycle."
+                )
+                break
+            if self.db.get_detail(self.usage_point_id, begin, end, self.measure_type)["missing_data"]:
+                api_calls += 1
+            response = self.run(begin, end)
+            if final_window:
                 finish = False
-                response = self.run(begin, end)
             else:
-                response = self.run(begin, end)
                 begin = begin - timedelta(days=self.max_detail)
                 end = end - timedelta(days=self.max_detail)
             if "exit" in response:
