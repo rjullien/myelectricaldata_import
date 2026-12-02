@@ -15,7 +15,7 @@ ARG FORK_COMMIT="28e0e410cb9008e483518b9c240701f55dbe3043"
 RUN python3 -c "import urllib.request; urllib.request.urlretrieve('https://codeload.github.com/rjullien/myelectricaldata_import/tar.gz/${FORK_COMMIT}', '/tmp/fork.tar.gz')" \
     && mkdir -p /tmp/fork \
     && tar -xzf /tmp/fork.tar.gz -C /tmp/fork --strip-components=1 \
-    && cp -rf /tmp/fork/src/. /app/ \
+    && (cd /tmp/fork/src && tar cf - .) | tar xf - -C /app \
     && ls /app/models/conso_adapter.py \
     && rm -rf /tmp/fork /tmp/fork.tar.gz
 
@@ -32,7 +32,7 @@ ENV S6_CMD_WAIT_FOR_SERVICES=1 \
 ##################
 
 COPY rootfs/ /
-RUN find . -type f \( -name "*.sh" -o -name "run" -o -name "finish" \) -print -exec chmod +x {} \;
+RUN find /etc/services.d /etc/cont-init.d /etc/cont-finish.d -type f \( -name "*.sh" -o -name "run" -o -name "finish" \) -print -exec chmod +x {} \; 2>/dev/null || true
 
 # hadolint ignore=DL4005
 RUN if [ ! -f /bin/sh ] && [ -f /usr/bin/sh ]; then ln -s /usr/bin/sh /bin/sh; fi && \
