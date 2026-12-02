@@ -9,7 +9,7 @@ FROM m4dm4rtig4n/myelectricaldata:0.13.4
 ##################
 
 # Commit épinglé du fork — mettre à jour à chaque release du fork.
-ARG FORK_COMMIT="28e0e410cb9008e483518b9c240701f55dbe3043"
+ARG FORK_COMMIT="28559a35d1cf4bdae8e169da9d5d27e619cb0873"
 
 # La base est Debian (pas apk) ; python3 est garanti présent dans l'image.
 RUN python3 -c "import urllib.request; urllib.request.urlretrieve('https://codeload.github.com/rjullien/myelectricaldata_import/tar.gz/${FORK_COMMIT}', '/tmp/fork.tar.gz')" \
