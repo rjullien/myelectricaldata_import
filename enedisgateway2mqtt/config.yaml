@@ -1,0 +1,38 @@
+arch:
+  - amd64
+  - aarch64
+description: Enedis via Conso API V2 (fork rjullien) — envoie les données vers MQTT
+# PAS de section devices ni udev : l'application est purement réseau.
+# Leur présence dans l'add-on upstream déclenchait la destruction/re création
+# du conteneur toutes les 2 heures par le supervisor (accès disques bloqués).
+# Pas de clé "image:" : le build se fait localement depuis ce Dockerfile,
+# ce qui garantit que le code du fork est bien embarqué.
+ingress: true
+map:
+  - config:rw
+name: MyElectricalData (fork Conso API V2)
+options:
+  env_vars: []
+  CONFIG_LOCATION: /config/myelectricaldata/config.yaml
+  TZ: Europe/Paris
+  mqtt_autodiscover: true
+  verbose: true
+panel_admin: false
+panel_icon: mdi:lightning-bolt-outline
+ports:
+  5000/tcp: 5000
+ports_description:
+  5000/tcp: Portail
+schema:
+  env_vars:
+    - name: match(^[A-Za-z0-9_]+$)
+      value: str?
+  CONFIG_LOCATION: str
+  TZ: str?
+  mqtt_autodiscover: bool
+  verbose: bool
+services:
+  - mqtt:want
+slug: enedisgateway2mqtt
+url: https://github.com/rjullien/hassio-addon-myelectricaldata
+version: "0.13.4.2"
