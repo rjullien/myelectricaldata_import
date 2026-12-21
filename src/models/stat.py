@@ -213,19 +213,32 @@ class Stat:  # pylint: disable=R0902,R0904
             "red_hc": 0,
             "red_hp": 0,
         }
+        missing_dates_logged = set()
         for data in self.db.get_detail_range(self.usage_point_id, begin, end, self.measurement_direction):
             # print(data)
             hour = int(datetime.strftime(data.date, "%H"))
             if hour < 6:
-                color = self.db.get_tempo_range(begin - timedelta(days=1), end - timedelta(days=1))[0].color
-                color = f"{color.lower()}_hc"
+                tempo_begin = begin - timedelta(days=1)
+                tempo_end = end - timedelta(days=1)
+                suffix = "hc"
             elif hour >= 22:
-                color = self.db.get_tempo_range(begin + timedelta(days=1), end + timedelta(days=1))[0].color
-                color = f"{color.lower()}_hc"
+                tempo_begin = begin + timedelta(days=1)
+                tempo_end = end + timedelta(days=1)
+                suffix = "hc"
             else:
-                color = self.db.get_tempo_range(begin, end)[0].color
-                color = f"{color.lower()}_hp"
-            value[color] += data.value / (60 / data.interval)
+                tempo_begin = begin
+                tempo_end = end
+                suffix = "hp"
+            tempo_range = self.db.get_tempo_range(tempo_begin, tempo_end)
+            if not tempo_range:
+                date_key = tempo_begin.strftime(self.date_format)
+                if date_key not in missing_dates_logged:
+                    logging.warning(f"Couleur Tempo absente en base pour le {date_key} — répartition ignorée")
+                    missing_dates_logged.add(date_key)
+                continue
+            color_key = f"{tempo_range[0].color.lower()}_{suffix}"
+            if color_key in value:
+                value[color_key] += data.value / (60 / data.interval)
         return {
             "value": value,
             "begin": begin.strftime(self.date_format),

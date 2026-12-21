@@ -432,7 +432,7 @@ class HomeAssistant:  # pylint: disable=R0902
                         yesterday_hp_value_cost = convert_kw_to_euro(hp, self.config.consumption_price_hp)
                     dailyweek_cost.append(round(value, 1))
             elif plan == "TEMPO":
-                tempo_config = DB.get_tempo_config("price")
+                tempo_config = DB.get_tempo_config("price") or {}
                 for i in range(7):
                     tempo_data = stats.tempo(i)["value"]
                     hp = tempo_data["blue_hp"] + tempo_data["white_hp"] + tempo_data["red_hp"]
@@ -442,24 +442,24 @@ class HomeAssistant:  # pylint: disable=R0902
                     cost_hp = (
                         convert_kw_to_euro(
                             tempo_data["blue_hp"],
-                            convert_price(tempo_config["blue_hp"]),
+                            convert_price(tempo_config.get("blue_hp", 0)),
                         )
                         + convert_kw_to_euro(
                             tempo_data["white_hp"],
-                            convert_price(tempo_config["white_hp"]),
+                            convert_price(tempo_config.get("white_hp", 0)),
                         )
-                        + convert_kw_to_euro(tempo_data["red_hp"], convert_price(tempo_config["red_hp"]))
+                        + convert_kw_to_euro(tempo_data["red_hp"], convert_price(tempo_config.get("red_hp", 0)))
                     )
                     cost_hc = (
                         convert_kw_to_euro(
                             tempo_data["blue_hc"],
-                            convert_price(tempo_config["blue_hc"]),
+                            convert_price(tempo_config.get("blue_hc", 0)),
                         )
                         + convert_kw_to_euro(
                             tempo_data["white_hc"],
-                            convert_price(tempo_config["white_hc"]),
+                            convert_price(tempo_config.get("white_hc", 0)),
                         )
-                        + convert_kw_to_euro(tempo_data["red_hc"], convert_price(tempo_config["red_hc"]))
+                        + convert_kw_to_euro(tempo_data["red_hc"], convert_price(tempo_config.get("red_hc", 0)))
                     )
                     dailyweek_cost_hp.append(cost_hp)
                     dailyweek_cost_hc.append(cost_hc)

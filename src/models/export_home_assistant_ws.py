@@ -278,15 +278,18 @@ class HomeAssistantWs:
 
                         if date not in tempo_color_ref:
                             logging.error(f"Import impossible, pas de donnée tempo sur la date du {data.date}")
-                        else:
-                            day_color = tempo_color_ref[date]
-                            tempo_color = f"{day_color}{hour_type}"
-                            tempo_color_price_key = f"{day_color.lower()}_{hour_type.lower()}"
-                            tempo_price = float(db_tempo_price[tempo_color_price_key])
-                            cost = value / 1000 * tempo_price
-                            name = f"{name} {tempo_color} {measurement_direction}"
-                            statistic_id = f"{statistic_id}_{tempo_color.lower()}_{measurement_direction}"
-                            tag = tempo_color.lower()
+                            continue
+                        day_color = tempo_color_ref[date]
+                        tempo_color = f"{day_color}{hour_type}"
+                        tempo_color_price_key = f"{day_color.lower()}_{hour_type.lower()}"
+                        if not db_tempo_price or tempo_color_price_key not in db_tempo_price:
+                            logging.error(f"Import impossible, tarif tempo absent pour {tempo_color_price_key}")
+                            continue
+                        tempo_price = float(db_tempo_price[tempo_color_price_key])
+                        cost = value / 1000 * tempo_price
+                        name = f"{name} {tempo_color} {measurement_direction}"
+                        statistic_id = f"{statistic_id}_{tempo_color.lower()}_{measurement_direction}"
+                        tag = tempo_color.lower()
                     else:
                         logging.error(f"Plan {plan} inconnu.")
 
