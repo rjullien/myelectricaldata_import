@@ -110,9 +110,13 @@ class Query(object):
         logging.debug(f" - url : {self.endpoint}")
         logging.debug(f" - headers : {self.headers}")
         logging.debug(f" - params : {params}")
-        # Les endpoints RTE (tempo/ecowatt) ne consomment pas le quota Enedis :
+        # Les endpoints RTE / api-couleur-tempo.fr ne consomment pas le quota Enedis :
         # ils ne doivent pas être bloqués par le circuit breaker.
-        if self.quota_is_blocked() and "/rte/" not in self.endpoint:
+        if (
+            self.quota_is_blocked()
+            and "/rte/" not in self.endpoint
+            and "api-couleur-tempo.fr" not in self.endpoint
+        ):
             logging.info(f"[GET] {self.endpoint} bloqué localement : quota Enedis épuisé, attente reset.")
             return self.blocked_response()
 
