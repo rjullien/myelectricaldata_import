@@ -35,4 +35,4 @@ services:
   - mqtt:want
 slug: enedisgateway2mqtt
 url: https://github.com/rjullien/hassio-addon-myelectricaldata
-version: "0.13.4.2"
+version: "0.13.5.1"
