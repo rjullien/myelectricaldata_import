@@ -44,6 +44,7 @@ def test_stat_tempo_partial_missing_color_keeps_known_intervals(mocker):
 
     yesterday = datetime.combine(datetime.now() - timedelta(days=1), datetime.min.time())
     detail_rows = [
+        SimpleNamespace(date=yesterday.replace(hour=3, minute=0), value=1000, interval=30),
         SimpleNamespace(date=yesterday.replace(hour=12, minute=0), value=2000, interval=30),
         SimpleNamespace(date=yesterday.replace(hour=23, minute=0), value=500, interval=30),
     ]
@@ -60,6 +61,9 @@ def test_stat_tempo_partial_missing_color_keeps_known_intervals(mocker):
 
     result = stat.tempo(0)
     assert result["value"]["white_hp"] == 1000.0
+    # 22:00-23:59 belongs to the current Tempo day (D), not D+1
+    assert result["value"]["white_hc"] == 250.0
+    # 00:00-05:59 belongs to D-1 (missing in fake DB) and is skipped without crashing
     assert result["value"]["blue_hc"] == 0
 
 

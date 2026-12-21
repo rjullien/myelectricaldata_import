@@ -222,8 +222,8 @@ class Stat:  # pylint: disable=R0902,R0904
                 tempo_end = end - timedelta(days=1)
                 suffix = "hc"
             elif hour >= 22:
-                tempo_begin = begin + timedelta(days=1)
-                tempo_end = end + timedelta(days=1)
+                tempo_begin = begin
+                tempo_end = end
                 suffix = "hc"
             else:
                 tempo_begin = begin
